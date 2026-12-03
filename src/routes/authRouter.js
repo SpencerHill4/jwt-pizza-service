@@ -1,7 +1,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const config = require('../config.js');
-const { StatusCodeError, asyncHandler } = require('../endpointHelper.js');
+const { asyncHandler } = require('../endpointHelper.js');
 const { DB, Role } = require('../database/database.js');
 const {
   trackAuthenticationAttempt,
@@ -24,14 +24,6 @@ authRouter.docs = [
     description: 'Login existing user',
     example: `curl -X PUT localhost:3000/api/auth -d '{"email":"a@jwt.com", "password":"admin"}' -H 'Content-Type: application/json'`,
     response: { user: { id: 1, name: '常用名字', email: 'a@jwt.com', roles: [{ role: 'admin' }] }, token: 'tttttt' },
-  },
-  {
-    method: 'POST',
-    path: '/api/auth/admin',
-    requiresAuth: true,
-    description: 'Temporarily provision an administrator; remove this endpoint after use',
-    example: `curl -X POST localhost:3000/api/auth/admin -H 'Content-Type: application/json' -H 'Authorization: Bearer tttttt' -d '{"name":"Replacement Admin","email":"new-admin@jwt.com","password":"<strong-unique-password>"}'`,
-    response: { user: { id: 2, name: 'Replacement Admin', email: 'new-admin@jwt.com', roles: [{ role: 'admin' }] }, token: 'tttttt' },
   },
   {
     method: 'DELETE',
@@ -78,26 +70,6 @@ authRouter.post(
     const user = await DB.addUser({ name, email, password, roles: [{ role: Role.Diner }] });
     const auth = await setAuth(user);
     res.json({ user: user, token: auth });
-  })
-);
-
-// Temporary administrator provisioning; remove this route after use.
-authRouter.post(
-  '/admin',
-  authRouter.authenticateToken,
-  asyncHandler(async (req, res) => {
-    if (!req.user.isRole(Role.Admin)) {
-      throw new StatusCodeError('unauthorized', 403);
-    }
-
-    const { name, email, password } = req.body;
-    if (![name, email, password].every((value) => typeof value === 'string' && value.length > 0)) {
-      throw new StatusCodeError('name, email, and password are required', 400);
-    }
-
-    const user = await DB.addUser({ name, email, password, roles: [{ role: Role.Admin }] });
-    const token = await setAuth(user);
-    res.status(201).json({ user, token });
   })
 );
 
