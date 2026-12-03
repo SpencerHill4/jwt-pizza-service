@@ -47,6 +47,28 @@ test("rejects login with unknown credentials", async () => {
   );
 });
 
+test("rejects login with an empty password", async () => {
+  const loginRes = await request(app)
+    .put("/api/auth")
+    .send({ email: testUser.email, password: "" });
+
+  expect(loginRes.status).toBe(404);
+  expect(loginRes.body).toEqual(
+    expect.objectContaining({ message: "unknown user" }),
+  );
+});
+
+test("rejects login when the password is missing", async () => {
+  const loginRes = await request(app)
+    .put("/api/auth")
+    .send({ email: testUser.email });
+
+  expect(loginRes.status).toBe(404);
+  expect(loginRes.body).toEqual(
+    expect.objectContaining({ message: "unknown user" }),
+  );
+});
+
 test("logs out an authenticated user", async () => {
   const loginRes = await request(app).put("/api/auth").send(testUser);
   expect(loginRes.status).toBe(200);

@@ -137,8 +137,6 @@ test("places a pepperoni pizza order", async () => {
     items: [
       {
         menuId: pepperoniMenuItem.id,
-        description: "Pepperoni pizza",
-        price: pepperoniMenuItem.price,
       },
     ],
   };
@@ -150,16 +148,25 @@ test("places a pepperoni pizza order", async () => {
 
   expect(orderRes.status).toBe(200);
   expect(orderRes.body).toEqual({
-    order: expect.objectContaining(orderRequest),
+    order: {
+      ...orderRequest,
+      items: [
+        {
+          menuId: pepperoniMenuItem.id,
+          description: pepperoniMenuItem.description,
+          price: pepperoniMenuItem.price,
+        },
+      ],
+      id: expect.any(Number),
+    },
     followLinkToEndChaos: "https://factory.test/report/1",
     jwt: "factory-jwt",
   });
-  expect(orderRes.body.order.id).toEqual(expect.any(Number));
   expect(global.fetch).toHaveBeenCalledWith(
     `${config.factory.url}/api/order`,
     expect.objectContaining({
       method: "POST",
-      body: expect.stringContaining('"Pepperoni pizza"'),
+      body: expect.stringContaining(`"${pepperoniMenuItem.description}"`),
     }),
   );
 
@@ -171,7 +178,10 @@ test("places a pepperoni pizza order", async () => {
       expect.objectContaining({
         id: orderRes.body.order.id,
         items: expect.arrayContaining([
-          expect.objectContaining({ description: "Pepperoni pizza" }),
+          expect.objectContaining({
+            description: pepperoniMenuItem.description,
+            price: pepperoniMenuItem.price,
+          }),
         ]),
       }),
     ]),
@@ -193,8 +203,6 @@ test("reports a factory failure after creating an order", async () => {
       items: [
         {
           menuId: pepperoniMenuItem.id,
-          description: "Pepperoni failure case",
-          price: pepperoniMenuItem.price,
         },
       ],
     });
@@ -204,4 +212,55 @@ test("reports a factory failure after creating an order", async () => {
     message: "Failed to fulfill order at factory",
     followLinkToEndChaos: "https://factory.test/failed",
   });
+});
+
+test("uses menu details instead of client-supplied prices and descriptions", async () => {
+  const orderRes = await request(app)
+    .post("/api/order")
+    .set("Authorization", `Bearer ${dinerAuthToken}`)
+    .send({
+      franchiseId: franchise.id,
+      storeId: store.id,
+      items: [
+        {
+          menuId: pepperoniMenuItem.id,
+          description: "Free pizza",
+          price: 0,
+        },
+      ],
+    });
+
+  expect(orderRes.status).toBe(200);
+  expect(orderRes.body.order.items).toEqual([
+    {
+      menuId: pepperoniMenuItem.id,
+      description: pepperoniMenuItem.description,
+      price: pepperoniMenuItem.price,
+    },
+  ]);
+  expect(global.fetch).toHaveBeenCalledWith(
+    `${config.factory.url}/api/order`,
+    expect.objectContaining({
+      body: expect.stringContaining(`"price":${pepperoniMenuItem.price}`),
+    }),
+  );
+});
+
+test("rejects orders for a store outside the selected franchise", async () => {
+  const otherFranchise = await DB.createFranchise({
+    name: uniqueName("Other Order Franchise"),
+    admins: [{ email: adminUser.email }],
+  });
+
+  const orderRes = await request(app)
+    .post("/api/order")
+    .set("Authorization", `Bearer ${dinerAuthToken}`)
+    .send({
+      franchiseId: otherFranchise.id,
+      storeId: store.id,
+      items: [{ menuId: pepperoniMenuItem.id }],
+    });
+
+  expect(orderRes.status).toBe(404);
+  expect(orderRes.body.message).toBe("unknown store for franchise");
 });

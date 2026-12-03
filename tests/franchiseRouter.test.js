@@ -48,10 +48,32 @@ test("admin can delete a franchise", async () => {
 
   const deleteRes = await request(app).delete(
     `/api/franchise/${createRes.body.id}`,
-  );
+  ).set("Authorization", `Bearer ${adminAuthToken}`);
 
   expect(deleteRes.status).toBe(200);
   expect(deleteRes.body).toEqual({ message: "franchise deleted" });
+});
+
+test("requires an authorized user to delete a franchise", async () => {
+  const franchiseRes = await request(app)
+    .post("/api/franchise")
+    .set("Authorization", `Bearer ${adminAuthToken}`)
+    .send({
+      name: `Protected Franchise ${uniqueName("franchise")}`,
+      admins: [{ email: adminUser.email }],
+    });
+  const dinerUser = await createUser();
+  const dinerAuthToken = await login(dinerUser);
+
+  const unauthenticatedDeleteRes = await request(app).delete(
+    `/api/franchise/${franchiseRes.body.id}`,
+  );
+  const unauthorizedDeleteRes = await request(app)
+    .delete(`/api/franchise/${franchiseRes.body.id}`)
+    .set("Authorization", `Bearer ${dinerAuthToken}`);
+
+  expect(unauthenticatedDeleteRes.status).toBe(401);
+  expect(unauthorizedDeleteRes.status).toBe(403);
 });
 
 test("throws StatusCodeError for non-admin franchise creation", async () => {

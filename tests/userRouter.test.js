@@ -72,6 +72,41 @@ test("updates the authenticated user's profile and returns a new token", async (
   expect(reloginRes.status).toBe(200);
 });
 
+test("updates a profile when only the name is provided", async () => {
+  const user = await createUser();
+  const authToken = await login(user);
+  const name = uniqueName("Name Only");
+
+  const updateRes = await request(app)
+    .put(`/api/user/${user.id}`)
+    .set("Authorization", `Bearer ${authToken}`)
+    .send({ name });
+
+  expect(updateRes.status).toBe(200);
+  expect(updateRes.body.user).toEqual(
+    expect.objectContaining({ id: user.id, name, email: user.email }),
+  );
+});
+
+test("treats SQL syntax in an email as data during profile updates", async () => {
+  const attacker = await createUser();
+  const attackerAuthToken = await login(attacker);
+  const target = await createUser();
+  const injectedEmail = `safe@test.com', name='Injected' WHERE id=${target.id} -- `;
+
+  const updateRes = await request(app)
+    .put(`/api/user/${attacker.id}`)
+    .set("Authorization", `Bearer ${attackerAuthToken}`)
+    .send({ email: injectedEmail });
+  const targetAfterUpdate = await request(app)
+    .put("/api/auth")
+    .send({ email: target.email, password: target.password });
+
+  expect(updateRes.status).toBe(200);
+  expect(updateRes.body.user.email).toBe(injectedEmail);
+  expect(targetAfterUpdate.body.user.name).toBe(target.name);
+});
+
 test("allows an admin to update another user", async () => {
   const user = await createUser();
   const update = {

@@ -57,11 +57,15 @@ class DB {
   }
 
   async getUser(email, password) {
+    if (typeof password !== 'string' || password.length === 0) {
+      throw new StatusCodeError('unknown user', 404);
+    }
+
     const connection = await this.getConnection();
     try {
       const userResult = await this.query(connection, `SELECT * FROM user WHERE email=?`, [email]);
       const user = userResult[0];
-      if (!user || (password && !(await bcrypt.compare(password, user.password)))) {
+      if (!user || !(await bcrypt.compare(password, user.password))) {
         throw new StatusCodeError('unknown user', 404);
       }
 
@@ -79,22 +83,35 @@ class DB {
   async updateUser(userId, name, email, password) {
     const connection = await this.getConnection();
     try {
+      const updates = [];
       const params = [];
       if (password) {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        params.push(`password='${hashedPassword}'`);
+        updates.push('password=?');
+        params.push(await bcrypt.hash(password, 10));
       }
       if (email) {
-        params.push(`email='${email}'`);
+        updates.push('email=?');
+        params.push(email);
       }
       if (name) {
-        params.push(`name='${name}'`);
+        updates.push('name=?');
+        params.push(name);
       }
-      if (params.length > 0) {
-        const query = `UPDATE user SET ${params.join(', ')} WHERE id=${userId}`;
-        await this.query(connection, query);
+      if (updates.length > 0) {
+        await this.query(connection, `UPDATE user SET ${updates.join(', ')} WHERE id=?`, [...params, userId]);
       }
-      return this.getUser(email, password);
+
+      const users = await this.query(connection, 'SELECT id, name, email FROM user WHERE id=?', [userId]);
+      if (users.length === 0) {
+        throw new StatusCodeError('unknown user', 404);
+      }
+
+      const roleRows = await this.query(connection, 'SELECT role, objectId FROM userRole WHERE userId=?', [userId]);
+      const roles = roleRows.map((role) => ({
+        role: role.role,
+        objectId: role.objectId || undefined,
+      }));
+      return { ...users[0], roles };
     } finally {
       connection.end();
     }
@@ -199,13 +216,34 @@ class DB {
   async addDinerOrder(user, order) {
     const connection = await this.getConnection();
     try {
+      if (!Array.isArray(order.items) || order.items.length === 0) {
+        throw new StatusCodeError('order must include items', 400);
+      }
+
+      const stores = await this.query(connection, 'SELECT id FROM store WHERE id=? AND franchiseId=?', [order.storeId, order.franchiseId]);
+      if (stores.length === 0) {
+        throw new StatusCodeError('unknown store for franchise', 404);
+      }
+
+      const items = [];
+      for (const item of order.items) {
+        const menuItems = await this.query(connection, 'SELECT id, description, price FROM menu WHERE id=?', [item.menuId]);
+        if (menuItems.length === 0) {
+          throw new StatusCodeError('unknown menu item', 404);
+        }
+        items.push({
+          menuId: menuItems[0].id,
+          description: menuItems[0].description,
+          price: menuItems[0].price,
+        });
+      }
+
       const orderResult = await this.query(connection, `INSERT INTO dinerOrder (dinerId, franchiseId, storeId, date) VALUES (?, ?, ?, now())`, [user.id, order.franchiseId, order.storeId]);
       const orderId = orderResult.insertId;
-      for (const item of order.items) {
-        const menuId = await this.getID(connection, 'id', item.menuId, 'menu');
-        await this.query(connection, `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`, [orderId, menuId, item.description, item.price]);
+      for (const item of items) {
+        await this.query(connection, `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`, [orderId, item.menuId, item.description, item.price]);
       }
-      return { ...order, id: orderId };
+      return { franchiseId: order.franchiseId, storeId: order.storeId, items, id: orderId };
     } finally {
       connection.end();
     }
