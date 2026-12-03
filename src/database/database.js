@@ -33,6 +33,11 @@ class DB {
   async addUser(user) {
     const connection = await this.getConnection();
     try {
+      const existingUsers = await this.query(connection, 'SELECT id FROM user WHERE email=? LIMIT 1', [user.email]);
+      if (existingUsers.length > 0) {
+        throw new StatusCodeError('email already registered', 409);
+      }
+
       const hashedPassword = await bcrypt.hash(user.password, 10);
 
       const userResult = await this.query(connection, `INSERT INTO user (name, email, password) VALUES (?, ?, ?)`, [user.name, user.email, hashedPassword]);
