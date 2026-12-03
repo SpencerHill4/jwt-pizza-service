@@ -29,7 +29,7 @@ authRouter.docs = [
     method: 'POST',
     path: '/api/auth/admin',
     requiresAuth: true,
-    description: 'Temporarily provision an administrator when ADMIN_PROVISIONING_ENABLED=true',
+    description: 'Temporarily provision an administrator; remove this endpoint after use',
     example: `curl -X POST localhost:3000/api/auth/admin -H 'Content-Type: application/json' -H 'Authorization: Bearer tttttt' -d '{"name":"Replacement Admin","email":"new-admin@jwt.com","password":"<strong-unique-password>"}'`,
     response: { user: { id: 2, name: 'Replacement Admin', email: 'new-admin@jwt.com', roles: [{ role: 'admin' }] }, token: 'tttttt' },
   },
@@ -81,15 +81,9 @@ authRouter.post(
   })
 );
 
-// Temporary administrator provisioning, disabled unless explicitly enabled in the environment.
+// Temporary administrator provisioning; remove this route after use.
 authRouter.post(
   '/admin',
-  (req, res, next) => {
-    if (!config.adminProvisioningEnabled) {
-      return res.sendStatus(404);
-    }
-    next();
-  },
   authRouter.authenticateToken,
   asyncHandler(async (req, res) => {
     if (!req.user.isRole(Role.Admin)) {
