@@ -103,7 +103,21 @@ class DB {
         params.push(name);
       }
       if (updates.length > 0) {
-        await this.query(connection, `UPDATE user SET ${updates.join(', ')} WHERE id=?`, [...params, userId]);
+        if (password) {
+          await connection.beginTransaction();
+        }
+        try {
+          await this.query(connection, `UPDATE user SET ${updates.join(', ')} WHERE id=?`, [...params, userId]);
+          if (password) {
+            await this.query(connection, 'DELETE FROM auth WHERE userId=?', [userId]);
+            await connection.commit();
+          }
+        } catch (error) {
+          if (password) {
+            await connection.rollback();
+          }
+          throw error;
+        }
       }
 
       const users = await this.query(connection, 'SELECT id, name, email FROM user WHERE id=?', [userId]);

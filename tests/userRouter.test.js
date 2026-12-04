@@ -41,6 +41,7 @@ test("rejects an unauthenticated profile request", async () => {
 test("updates the authenticated user's profile and returns a new token", async () => {
   const user = await createUser();
   const authToken = await login(user);
+  const secondAuthToken = await login(user);
   const updatedUser = {
     name: uniqueName("Updated"),
     email: `${uniqueName("updated")}@test.com`,
@@ -70,6 +71,20 @@ test("updates the authenticated user's profile and returns a new token", async (
     password: updatedUser.password,
   });
   expect(reloginRes.status).toBe(200);
+
+  const firstOldSession = await request(app)
+    .get("/api/user/me")
+    .set("Authorization", `Bearer ${authToken}`);
+  const secondOldSession = await request(app)
+    .get("/api/user/me")
+    .set("Authorization", `Bearer ${secondAuthToken}`);
+  const replacementSession = await request(app)
+    .get("/api/user/me")
+    .set("Authorization", `Bearer ${updateRes.body.token}`);
+
+  expect(firstOldSession.status).toBe(401);
+  expect(secondOldSession.status).toBe(401);
+  expect(replacementSession.status).toBe(200);
 });
 
 test("updates a profile when only the name is provided", async () => {
