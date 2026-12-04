@@ -46,6 +46,7 @@ class Logger {
     this.log("error", "unhandledError", {
       message: err.message,
       statusCode: err.statusCode,
+      stack: err.stack,
     });
   }
 

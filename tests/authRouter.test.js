@@ -1,5 +1,6 @@
 const request = require("supertest");
 const app = require("../src/service");
+const { DB } = require("../src/database/database.js");
 
 const testUser = {
   name: "pizza diner",
@@ -41,7 +42,7 @@ test("rejects login with unknown credentials", async () => {
 
   expect(loginRes.status).toBe(404);
   expect(loginRes.body).toEqual(
-    expect.objectContaining({ message: "unknown user" }),
+    { message: "unknown user" },
   );
 });
 
@@ -65,6 +66,23 @@ test("rejects login when the password is missing", async () => {
   expect(loginRes.body).toEqual(
     expect.objectContaining({ message: "unknown user" }),
   );
+});
+
+test("does not expose internal error details", async () => {
+  const getUser = jest
+    .spyOn(DB, "getUser")
+    .mockRejectedValue(new Error("sensitive database failure details"));
+
+  try {
+    const loginRes = await request(app)
+      .put("/api/auth")
+      .send({ email: "internal-error@test.com", password: "password" });
+
+    expect(loginRes.status).toBe(500);
+    expect(loginRes.body).toEqual({ message: "internal server error" });
+  } finally {
+    getUser.mockRestore();
+  }
 });
 
 test("logs out an authenticated user", async () => {

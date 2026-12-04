@@ -5,6 +5,7 @@ const franchiseRouter = require('./routes/franchiseRouter.js');
 const userRouter = require('./routes/userRouter.js');
 const version = require('./version.json');
 const config = require('./config.js');
+const { StatusCodeError } = require('./endpointHelper.js');
 const { requestTracker } = require('./metrics.js');
 const logger = require('./logger.js');
 
@@ -52,8 +53,14 @@ app.use('*', (req, res) => {
 // Default error handler for all exceptions and errors.
 app.use((err, req, res, next) => {
   logger.unhandledErrorLogger(err);
-  res.status(err.statusCode ?? 500).json({ message: err.message, stack: err.stack });
-  next();
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  const isExpectedError = err instanceof StatusCodeError;
+  const statusCode = isExpectedError ? err.statusCode : 500;
+  const message = isExpectedError ? err.message : 'internal server error';
+  res.status(statusCode).json({ message });
 });
 
 module.exports = app;
